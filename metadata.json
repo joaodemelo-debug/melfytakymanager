@@ -1,0 +1,5 @@
+{
+  "name": "Tasky Manager",
+  "description": "Gestão de tarefas inteligente inspirada no iOS 26 com modo escuro, categorias, prioridades, painel analítico com IA, Google Calendar, alarmes, notificações push e relatórios semanais pelo WhatsApp.",
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

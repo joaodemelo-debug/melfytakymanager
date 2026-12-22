@@ -1,8 +1,17 @@
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskPriority = "low" | "medium" | "high";
+export type TaskCategory =
+  | "trabalho"
+  | "pessoal"
+  | "saude"
+  | "estudos"
+  | "financas"
+  | "casa"
+  | "outro";
+export type AlarmSound = "chime" | "bell" | "pulse";
 export type ThemePreference = "light" | "dark" | "system";
-export type AppView = "today" | "all" | "board" | "calendar" | "projects" | "settings";
-export type DefaultLandingView = "today" | "all" | "board" | "calendar";
+export type AppView = "today" | "all" | "board" | "calendar" | "analytics" | "projects" | "settings";
+export type DefaultLandingView = "today" | "all" | "board" | "calendar" | "analytics";
 export type ProjectColor = "blue" | "emerald" | "amber" | "rose" | "violet" | "slate";
 
 export interface SubtaskItem {
@@ -23,6 +32,9 @@ export interface UserProfile {
   theme: ThemePreference;
   defaultPriority: TaskPriority;
   defaultView: DefaultLandingView;
+  whatsappPhone?: string;
+  alarmSound?: AlarmSound;
+  remindersEnabled?: boolean;
   demoSeeded: boolean;
   createdAt?: TimestampLike | null;
   updatedAt?: TimestampLike | null;
@@ -45,8 +57,12 @@ export interface TaskRecord {
   notes: string;
   status: TaskStatus;
   priority: TaskPriority;
+  category?: TaskCategory;
   dueDate: string; // '' or YYYY-MM-DD
   dueTime: string; // '' or HH:mm
+  alarmEnabled?: boolean;
+  alarmMinutesBefore?: number;
+  calendarEventId?: string;
   projectId: string; // '' or valid project doc ID
   tags: string[];
   subtasks: SubtaskItem[];
@@ -58,6 +74,7 @@ export interface TaskRecord {
 export const BLUEPRINT_LIMITS = {
   DISPLAY_NAME_MAX: 80,
   EMAIL_MAX: 160,
+  WHATSAPP_MAX: 24,
   PROJECT_NAME_MAX: 60,
   PROJECT_DESC_MAX: 240,
   TASK_TITLE_MAX: 140,
@@ -69,7 +86,10 @@ export const BLUEPRINT_LIMITS = {
   ID_PATTERN: /^[a-zA-Z0-9_-]{1,128}$/,
   DATE_PATTERN: /^$|^\d{4}-\d{2}-\d{2}$/,
   TIME_PATTERN: /^$|^\d{2}:\d{2}$/,
+  PHONE_PATTERN: /^$|^\+?[0-9\s\-()]{6,24}$/,
 } as const;
+
+export const ALLOWED_ALARM_OFFSETS = [0, 5, 10, 15, 30, 60] as const;
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: "A fazer",
@@ -87,6 +107,63 @@ export const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
   high: 3,
   medium: 2,
   low: 1,
+};
+
+export const CATEGORY_META: Record<
+  TaskCategory,
+  { label: string; colorHex: string; textClass: string }
+> = {
+  trabalho: {
+    label: "Trabalho",
+    colorHex: "#2563EB",
+    textClass: "text-blue-700 dark:text-blue-300",
+  },
+  pessoal: {
+    label: "Pessoal",
+    colorHex: "#16A34A",
+    textClass: "text-emerald-700 dark:text-emerald-300",
+  },
+  saude: {
+    label: "Saúde",
+    colorHex: "#E11D48",
+    textClass: "text-rose-700 dark:text-rose-300",
+  },
+  estudos: {
+    label: "Estudos",
+    colorHex: "#7C3AED",
+    textClass: "text-violet-700 dark:text-violet-300",
+  },
+  financas: {
+    label: "Finanças",
+    colorHex: "#D97706",
+    textClass: "text-amber-700 dark:text-amber-300",
+  },
+  casa: {
+    label: "Casa",
+    colorHex: "#0891B2",
+    textClass: "text-cyan-700 dark:text-cyan-300",
+  },
+  outro: {
+    label: "Outro",
+    colorHex: "#64748B",
+    textClass: "text-slate-600 dark:text-slate-300",
+  },
+};
+
+export const CATEGORY_KEYS: TaskCategory[] = [
+  "trabalho",
+  "pessoal",
+  "saude",
+  "estudos",
+  "financas",
+  "casa",
+  "outro",
+];
+
+export const ALARM_SOUND_LABELS: Record<AlarmSound, string> = {
+  chime: "Cristal iOS",
+  bell: "Sino suave",
+  pulse: "Alarme intenso",
 };
 
 export const PROJECT_COLORS: Record<
@@ -131,6 +208,20 @@ export const PROJECT_COLORS: Record<
   },
 };
 
+export function normalizeCategory(value?: string): TaskCategory {
+  if (value && value in CATEGORY_META) {
+    return value as TaskCategory;
+  }
+  return "pessoal";
+}
+
+export function normalizeAlarmOffset(value?: number): number {
+  if (typeof value === "number" && (ALLOWED_ALARM_OFFSETS as readonly number[]).includes(value)) {
+    return value;
+  }
+  return 0;
+}
+
 export function createSafeId(prefix = "id"): string {
   const random =
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -140,8 +231,7 @@ export function createSafeId(prefix = "id"): string {
 }
 
 export function getTodayKey(): string {
-  const now = new Date();
-  return formatDateKey(now);
+  return formatDateKey(new Date());
 }
 
 export function formatDateKey(date: Date): string {
@@ -156,8 +246,7 @@ export function addDaysToKey(dateKey: string, days: number): string {
   const year = parts[0] ?? new Date().getFullYear();
   const month = (parts[1] ?? 1) - 1;
   const day = parts[2] ?? 1;
-  const date = new Date(year, month, day + days);
-  return formatDateKey(date);
+  return formatDateKey(new Date(year, month, day + days));
 }
 
 export function parseDateKey(dateKey: string): Date | null {
@@ -168,6 +257,30 @@ export function parseDateKey(dateKey: string): Date | null {
   const d = parts[2];
   if (y === undefined || m === undefined || d === undefined) return null;
   return new Date(y, m - 1, d);
+}
+
+export function getTaskTriggerDate(task: Pick<TaskRecord, "dueDate" | "dueTime" | "alarmMinutesBefore">): Date | null {
+  if (!task.dueDate || !task.dueTime) return null;
+  const dateParts = task.dueDate.split("-").map(Number);
+  const timeParts = task.dueTime.split(":").map(Number);
+  const y = dateParts[0];
+  const mo = dateParts[1];
+  const d = dateParts[2];
+  const h = timeParts[0];
+  const mi = timeParts[1];
+  if (
+    y === undefined ||
+    mo === undefined ||
+    d === undefined ||
+    h === undefined ||
+    mi === undefined
+  ) {
+    return null;
+  }
+  const offsetMin = normalizeAlarmOffset(task.alarmMinutesBefore);
+  const target = new Date(y, mo - 1, d, h, mi, 0, 0);
+  target.setMinutes(target.getMinutes() - offsetMin);
+  return target;
 }
 
 export function formatDueDateLabel(dueDate: string, dueTime?: string): string {
@@ -262,4 +375,50 @@ export function getGreeting(date = new Date()): string {
   if (hour < 12) return "Bom dia";
   if (hour < 18) return "Boa tarde";
   return "Boa noite";
+}
+
+export function formatWhatsAppNumber(phone?: string): string {
+  return (phone ?? "").replace(/\D/g, "");
+}
+
+export function buildWeeklyReportFallback(
+  displayName: string,
+  tasks: TaskRecord[],
+): string {
+  const total = tasks.length;
+  const done = tasks.filter((t) => t.status === "done").length;
+  const overdue = tasks.filter((t) => isTaskOverdue(t)).length;
+  const inProgress = tasks.filter((t) => t.status === "in_progress").length;
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+  const byCat = new Map<string, number>();
+  for (const t of tasks) {
+    if (t.status === "done") {
+      const cat = CATEGORY_META[normalizeCategory(t.category)].label;
+      byCat.set(cat, (byCat.get(cat) ?? 0) + 1);
+    }
+  }
+  const topCat = Array.from(byCat.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Nenhuma ainda";
+  const topPending = tasks
+    .filter((t) => t.status !== "done")
+    .slice(0, 3)
+    .map((t) => `• ${t.title}`)
+    .join("\n");
+
+  return [
+    `*Tasky Manager — Relatório Semanal*`,
+    `Olá, ${displayName}! Aqui está o resumo do seu progresso:`,
+    ``,
+    `• Total de tarefas: ${total}`,
+    `• Concluídas: ${done} (${pct}%)`,
+    `• Em progresso: ${inProgress}`,
+    `• Atrasadas: ${overdue}`,
+    `• Categoria em destaque: ${topCat}`,
+    topPending ? `\n*Próximas prioridades:*\n${topPending}` : "",
+    ``,
+    `Gerado pelo Tasky Manager`,
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n")
+    .trim();
 }

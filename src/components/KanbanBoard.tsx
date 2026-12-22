@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { ArrowRight, Clock, ListChecks, Plus } from "lucide-react";
 import {
+  CATEGORY_META,
   formatDueDateLabel,
   isTaskOverdue,
+  normalizeCategory,
   PRIORITY_LABELS,
   PROJECT_COLORS,
   STATUS_LABELS,
@@ -48,7 +50,7 @@ export function KanbanBoard({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="animate-ios-view space-y-4">
       {/* Mobile Column Switcher */}
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1 md:hidden">
         {COLUMNS.map((col) => {
@@ -88,10 +90,10 @@ export function KanbanBoard({
               }}
               onDragLeave={() => setDropTarget((prev) => (prev === column.status ? null : prev))}
               onDrop={() => handleDrop(column.status)}
-              className={`${hiddenOnMobile} min-h-[280px] flex-col rounded-2xl border p-3 transition-colors ${
+              className={`${hiddenOnMobile} liquid-glass min-h-[280px] flex-col rounded-3xl p-3 transition-colors ${
                 isDropHere
-                  ? "border-primary bg-primary/5"
-                  : "border-border bg-muted/40 dark:bg-muted/25"
+                  ? "border-primary bg-primary/10"
+                  : ""
               }`}
             >
               <header className="mb-3 flex items-center justify-between gap-2 px-1">
@@ -177,6 +179,10 @@ export function KanbanBoard({
                             </p>
                           )}
                           <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className={`font-medium ${CATEGORY_META[normalizeCategory(task.category)].textClass}`}>
+                              {CATEGORY_META[normalizeCategory(task.category)].label}
+                            </span>
+                            <span aria-hidden="true">·</span>
                             <span
                               className={
                                 task.priority === "high"

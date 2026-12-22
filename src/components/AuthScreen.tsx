@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckSquare, Calendar, Columns3, FolderKanban, Loader2, Moon, Sun } from "lucide-react";
+import { AlarmClock, BarChart3, Calendar, CheckSquare, Loader2, MessageCircle, Moon, Sun } from "lucide-react";
 import workspaceHero from "@/assets/images/tasky_workspace_hero_1797953233741.jpg";
 import { useFirebase } from "./FirebaseProvider";
 
@@ -84,38 +84,38 @@ export function AuthScreen() {
 
           <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-7">
             <div className="flex items-start gap-2.5">
-              <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <BarChart3 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div>
-                <dt className="text-sm font-medium text-foreground">Hoje e Inbox</dt>
-                <dd className="text-xs text-muted-foreground">Foco claro com filtros</dd>
-              </div>
-            </div>
-            <div className="flex items-start gap-2.5">
-              <Columns3 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <div>
-                <dt className="text-sm font-medium text-foreground">Quadro Kanban</dt>
-                <dd className="text-xs text-muted-foreground">Arraste ou mova fácil</dd>
+                <dt className="text-sm font-medium text-foreground">Análises e IA</dt>
+                <dd className="text-xs text-muted-foreground">Insights e priorização</dd>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div>
-                <dt className="text-sm font-medium text-foreground">Calendário</dt>
-                <dd className="text-xs text-muted-foreground">Prazos por dia e mês</dd>
+                <dt className="text-sm font-medium text-foreground">Google Calendar</dt>
+                <dd className="text-xs text-muted-foreground">Agenda sincronizada</dd>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
-              <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <AlarmClock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div>
-                <dt className="text-sm font-medium text-foreground">Projetos</dt>
-                <dd className="text-xs text-muted-foreground">Listas e progresso</dd>
+                <dt className="text-sm font-medium text-foreground">Alarmes e Ilha</dt>
+                <dd className="text-xs text-muted-foreground">Alertas e arquivo .ics</dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <div>
+                <dt className="text-sm font-medium text-foreground">WhatsApp</dt>
+                <dd className="text-xs text-muted-foreground">Relatório semanal</dd>
               </div>
             </div>
           </dl>
         </section>
 
         <section className="lg:col-span-7">
-          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="liquid-glass overflow-hidden rounded-3xl">
             {!imageError ? (
               <img
                 src={workspaceHero}

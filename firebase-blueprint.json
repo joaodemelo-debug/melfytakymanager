@@ -9,49 +9,52 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the owner."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "displayName": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 80,
-          "description": "Preferred display name shown in greetings and header."
+          "maxLength": 80
         },
         "email": {
           "type": "string",
           "format": "email",
-          "maxLength": 160,
-          "description": "Verified account email address (PII, owner-only)."
+          "maxLength": 160
         },
         "theme": {
           "type": "string",
-          "enum": ["light", "dark", "system"],
-          "description": "Preferred color theme."
+          "enum": ["light", "dark", "system"]
         },
         "defaultPriority": {
           "type": "string",
-          "enum": ["low", "medium", "high"],
-          "description": "Default priority for newly created tasks."
+          "enum": ["low", "medium", "high"]
         },
         "defaultView": {
           "type": "string",
-          "enum": ["today", "all", "board", "calendar"],
-          "description": "Default landing view inside the workspace."
+          "enum": ["today", "all", "board", "calendar", "analytics"]
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^$|^\\+?[0-9\\s\\-()]{6,24}$"
+        },
+        "alarmSound": {
+          "type": "string",
+          "enum": ["chime", "bell", "pulse"]
+        },
+        "remindersEnabled": {
+          "type": "boolean"
         },
         "demoSeeded": {
-          "type": "boolean",
-          "description": "Guard preventing repeated sample data seeding."
+          "type": "boolean"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server last-updated timestamp."
+          "format": "date-time"
         }
       },
       "required": [
@@ -103,7 +106,7 @@
     },
     "Task": {
       "title": "Task",
-      "description": "Personal task item with status, priority, deadline, optional project reference, bounded tags, and bounded checklist subtasks.",
+      "description": "Personal task item with category, priority, deadline, alarm, optional Google Calendar event ID, bounded tags, and bounded checklist subtasks.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -129,6 +132,10 @@
           "type": "string",
           "enum": ["low", "medium", "high"]
         },
+        "category": {
+          "type": "string",
+          "enum": ["trabalho", "pessoal", "saude", "estudos", "financas", "casa", "outro"]
+        },
         "dueDate": {
           "type": "string",
           "maxLength": 10,
@@ -139,18 +146,26 @@
           "maxLength": 5,
           "pattern": "^$|^\\d{2}:\\d{2}$"
         },
+        "alarmEnabled": {
+          "type": "boolean"
+        },
+        "alarmMinutesBefore": {
+          "type": "integer"
+        },
+        "calendarEventId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "projectId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^$|^[a-zA-Z0-9_\\-]+$"
         },
         "tags": {
-          "type": "array",
-          "description": "Up to 6 short labels (each <= 24 chars enforced client-side and first item type-guarded in rules)."
+          "type": "array"
         },
         "subtasks": {
-          "type": "array",
-          "description": "Up to 12 checklist items { id, title, done }."
+          "type": "array"
         },
         "createdAt": {
           "type": "string",
@@ -180,7 +195,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Owner-only profile and workspace preferences (contains PII email)."
+      "description": "Owner-only profile, WhatsApp report destination, and alarm preferences (contains PII)."
     },
     "/projects/{projectId}": {
       "schema": { "$ref": "#/entities/Project" },
@@ -188,7 +203,7 @@
     },
     "/tasks/{taskId}": {
       "schema": { "$ref": "#/entities/Task" },
-      "description": "Tasks belonging to the authenticated user, optionally linked to an owned project."
+      "description": "Tasks belonging to the authenticated user, with category, alarm, and optional Google Calendar link."
     }
   }
 }

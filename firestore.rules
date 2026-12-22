@@ -92,7 +92,17 @@ service cloud.firestore {
         data.defaultPriority is string &&
         data.defaultPriority in ['low', 'medium', 'high'] &&
         data.defaultView is string &&
-        data.defaultView in ['today', 'all', 'board', 'calendar'] &&
+        data.defaultView in ['today', 'all', 'board', 'calendar', 'analytics'] &&
+        (!('whatsappPhone' in data) || (
+          data.whatsappPhone is string &&
+          data.whatsappPhone.size() <= 24 &&
+          data.whatsappPhone.matches('^$|^\\+?[0-9\\s\\-()]{6,24}$')
+        )) &&
+        (!('alarmSound' in data) || (
+          data.alarmSound is string &&
+          data.alarmSound in ['chime', 'bell', 'pulse']
+        )) &&
+        (!('remindersEnabled' in data) || data.remindersEnabled is bool) &&
         data.demoSeeded is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -124,8 +134,21 @@ service cloud.firestore {
         data.status in ['todo', 'in_progress', 'done'] &&
         data.priority is string &&
         data.priority in ['low', 'medium', 'high'] &&
+        (!('category' in data) || (
+          data.category is string &&
+          data.category in ['trabalho', 'pessoal', 'saude', 'estudos', 'financas', 'casa', 'outro']
+        )) &&
         isValidDateStr(data.dueDate) &&
         isValidTimeStr(data.dueTime) &&
+        (!('alarmEnabled' in data) || data.alarmEnabled is bool) &&
+        (!('alarmMinutesBefore' in data) || (
+          data.alarmMinutesBefore is int &&
+          data.alarmMinutesBefore in [0, 5, 10, 15, 30, 60]
+        )) &&
+        (!('calendarEventId' in data) || (
+          data.calendarEventId is string &&
+          data.calendarEventId.size() <= 128
+        )) &&
         data.projectId is string &&
         data.projectId.size() <= 128 &&
         data.projectId.matches('^$|^[a-zA-Z0-9_\\-]+$') &&
@@ -152,7 +175,8 @@ service cloud.firestore {
         ]) &&
         incoming().keys().hasOnly([
           'ownerId', 'displayName', 'email', 'theme',
-          'defaultPriority', 'defaultView', 'demoSeeded',
+          'defaultPriority', 'defaultView', 'whatsappPhone',
+          'alarmSound', 'remindersEnabled', 'demoSeeded',
           'createdAt', 'updatedAt'
         ]) &&
         isValidUserProfile(incoming()) &&
@@ -169,7 +193,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           // Action: Update display name and preferences
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'theme', 'defaultPriority', 'defaultView', 'updatedAt'
+            'displayName', 'theme', 'defaultPriority', 'defaultView',
+            'whatsappPhone', 'alarmSound', 'remindersEnabled', 'updatedAt'
           ]) ||
           // Action: Mark sample data seeded once (false -> true only)
           (
@@ -204,7 +229,6 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        // Action: Edit project metadata
         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'color', 'updatedAt']);
 
       allow delete: if isVerifiedUser() && isValidId(projectId) && isOwner(existing().ownerId);
@@ -225,8 +249,9 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'ownerId', 'title', 'notes', 'status', 'priority',
-          'dueDate', 'dueTime', 'projectId', 'tags', 'subtasks',
+          'ownerId', 'title', 'notes', 'status', 'priority', 'category',
+          'dueDate', 'dueTime', 'alarmEnabled', 'alarmMinutesBefore',
+          'calendarEventId', 'projectId', 'tags', 'subtasks',
           'createdAt', 'updatedAt'
         ]) &&
         isValidTask(incoming()) &&
@@ -245,18 +270,24 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
           // Action: Toggle/edit checklist subtasks
           incoming().diff(existing()).affectedKeys().hasOnly(['subtasks', 'updatedAt']) ||
+          // Action: Link or unlink Google Calendar event
+          incoming().diff(existing()).affectedKeys().hasOnly(['calendarEventId', 'updatedAt']) ||
           // Action: Edit task details without changing project
           (
             incoming().projectId == existing().projectId &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'notes', 'status', 'priority', 'dueDate', 'dueTime', 'tags', 'subtasks', 'updatedAt'
+              'title', 'notes', 'status', 'priority', 'category',
+              'dueDate', 'dueTime', 'alarmEnabled', 'alarmMinutesBefore',
+              'calendarEventId', 'tags', 'subtasks', 'updatedAt'
             ])
           ) ||
           // Action: Reassign project (with ownership verification on target project)
           (
             incoming().projectId != existing().projectId &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'notes', 'status', 'priority', 'dueDate', 'dueTime', 'projectId', 'tags', 'subtasks', 'updatedAt'
+              'title', 'notes', 'status', 'priority', 'category',
+              'dueDate', 'dueTime', 'alarmEnabled', 'alarmMinutesBefore',
+              'calendarEventId', 'projectId', 'tags', 'subtasks', 'updatedAt'
             ]) &&
             ownsProjectIfSet(incoming().projectId)
           )

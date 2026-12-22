@@ -7,10 +7,22 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from "firebase/auth";
 import { collection, doc, limit, onSnapshot, query, where } from "firebase/firestore";
 import { toast } from "sonner";
-import { getFirebaseClient, handleFirestoreError, OperationType } from "@/lib/firebase";
+import {
+  getCachedCalendarToken,
+  getFirebaseClient,
+  handleFirestoreError,
+  OperationType,
+  setCachedCalendarToken,
+} from "@/lib/firebase";
 import { ensureUserProfile } from "@/lib/tasky-data";
 import {
   timestampToMs,
@@ -30,6 +42,9 @@ interface FirebaseContextValue {
   theme: ThemePreference;
   resolvedTheme: "light" | "dark";
   setThemeLocal: (theme: ThemePreference) => void;
+  calendarToken: string | null;
+  connectGoogleCalendar: () => Promise<string | null>;
+  clearCalendarToken: () => void;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
   signingIn: boolean;
@@ -61,6 +76,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [calendarToken, setCalendarToken] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -96,7 +112,6 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener("change", listener);
   }, [theme]);
 
-  // Auth readiness listener
   useEffect(() => {
     const client = getFirebaseClient();
     if (!client) {
@@ -110,14 +125,17 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setProjects([]);
         setTasks([]);
+        setCalendarToken(null);
+        setCachedCalendarToken(null);
         setDataLoading(false);
         setSyncError(null);
+      } else {
+        setCalendarToken(getCachedCalendarToken());
       }
     });
     return unsubscribe;
   }, []);
 
-  // Ensure profile exists and attach owner-scoped real-time listeners
   const uid = user?.uid ?? null;
   const userEmail = user?.email ?? "";
   const userDisplayName = user?.displayName ?? "";
@@ -249,12 +267,22 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, uid, userEmail, userDisplayName, setThemeLocal]);
 
+  const clearCalendarToken = useCallback(() => {
+    setCachedCalendarToken(null);
+    setCalendarToken(null);
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     const client = getFirebaseClient();
     if (!client) return;
     setSigningIn(true);
     try {
-      await signInWithPopup(client.auth, client.googleProvider);
+      const result = await signInWithPopup(client.auth, client.googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        setCachedCalendarToken(credential.accessToken);
+        setCalendarToken(credential.accessToken);
+      }
       toast.success("Sessão iniciada com sucesso.");
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -268,10 +296,37 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const connectGoogleCalendar = useCallback(async (): Promise<string | null> => {
+    const client = getFirebaseClient();
+    if (!client) return null;
+    setSigningIn(true);
+    try {
+      const result = await signInWithPopup(client.auth, client.googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const token = credential?.accessToken ?? null;
+      if (token) {
+        setCachedCalendarToken(token);
+        setCalendarToken(token);
+        toast.success("Google Calendar conectado!");
+      }
+      return token;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (!msg.includes("popup-closed-by-user")) {
+        toast.error("Não foi possível conectar ao Google Calendar.");
+      }
+      return null;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
   const signOutUser = useCallback(async () => {
     const client = getFirebaseClient();
     if (!client) return;
     try {
+      setCachedCalendarToken(null);
+      setCalendarToken(null);
       await signOut(client.auth);
       toast.success("Você saiu da sua conta.");
     } catch (error) {
@@ -293,6 +348,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       theme,
       resolvedTheme,
       setThemeLocal,
+      calendarToken,
+      connectGoogleCalendar,
+      clearCalendarToken,
       signInWithGoogle,
       signOutUser,
       signingIn,
@@ -309,6 +367,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       theme,
       resolvedTheme,
       setThemeLocal,
+      calendarToken,
+      connectGoogleCalendar,
+      clearCalendarToken,
       signInWithGoogle,
       signOutUser,
       signingIn,

@@ -3,6 +3,10 @@ import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import { doc, getDocFromServer, getFirestore, type Firestore } from "firebase/firestore";
 import firebaseConfig from "../../firebase-applet-config.json";
 
+export const GOOGLE_CALENDAR_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.events",
+] as const;
+
 export enum OperationType {
   CREATE = "create",
   UPDATE = "update",
@@ -35,6 +39,17 @@ let dbInstance: Firestore | undefined;
 let googleProviderInstance: GoogleAuthProvider | undefined;
 let connectionTested = false;
 
+// In-memory only OAuth access token cache (never stored in localStorage/sessionStorage).
+let cachedCalendarToken: string | null = null;
+
+export function setCachedCalendarToken(token: string | null) {
+  cachedCalendarToken = token;
+}
+
+export function getCachedCalendarToken(): string | null {
+  return cachedCalendarToken;
+}
+
 function ensureInitialized() {
   if (typeof window === "undefined") {
     return null;
@@ -46,6 +61,9 @@ function ensureInitialized() {
     // CRITICAL: Always pass the provisioned firestoreDatabaseId explicitly.
     dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
     googleProviderInstance = new GoogleAuthProvider();
+    for (const scope of GOOGLE_CALENDAR_SCOPES) {
+      googleProviderInstance.addScope(scope);
+    }
     googleProviderInstance.setCustomParameters({ prompt: "select_account" });
   }
   if (!connectionTested && dbInstance) {

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BarChart3,
   Calendar,
+  CalendarDays,
   CheckCircle2,
   Columns3,
   FolderKanban,
   Inbox,
+  Loader2,
+  LogOut,
   Menu,
   Moon,
   Plus,
@@ -13,24 +17,26 @@ import {
   Sun,
   Trash2,
   X,
-  CalendarDays,
-  Loader2,
-  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   addDaysToKey,
   BLUEPRINT_LIMITS,
+  CATEGORY_KEYS,
+  CATEGORY_META,
   formatLongDate,
   getGreeting,
+  getTaskTriggerDate,
   getTodayKey,
   isTaskOverdue,
+  normalizeCategory,
   parseDateKey,
   PRIORITY_WEIGHT,
   PROJECT_COLORS,
   timestampToMs,
   type AppView,
   type ProjectRecord,
+  type TaskCategory,
   type TaskPriority,
   type TaskRecord,
   type TaskStatus,
@@ -48,6 +54,7 @@ import {
   type ProjectInput,
   type TaskInput,
 } from "@/lib/tasky-data";
+import { playAlarmSound, showTaskNotification, stopActiveAlarm } from "@/lib/alarm-engine";
 import { useFirebase } from "./FirebaseProvider";
 import { AuthScreen } from "./AuthScreen";
 import { TaskRow } from "./TaskRow";
@@ -55,11 +62,14 @@ import { TaskEditorSheet } from "./TaskEditorSheet";
 import { ProjectEditorDialog } from "./ProjectEditorDialog";
 import { KanbanBoard } from "./KanbanBoard";
 import { CalendarView } from "./CalendarView";
+import { AnalyticsView } from "./AnalyticsView";
 import { ProjectsView } from "./ProjectsView";
 import { SettingsView } from "./SettingsView";
+import { DynamicIsland } from "./DynamicIsland";
 
 type StatusFilter = "all" | "pending" | TaskStatus;
 type PriorityFilter = "all" | TaskPriority;
+type CategoryFilter = "all" | TaskCategory;
 type SortMode = "dueDate" | "priority" | "recent";
 
 export function TaskyApp() {
@@ -84,9 +94,15 @@ export function TaskyApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [projectFilter, setProjectFilter] = useState<string>("all");
   const [sortMode, setSortMode] = useState<SortMode>("dueDate");
   const [showCompletedToday, setShowCompletedToday] = useState(false);
+
+  // Real-time Alarm & Dynamic Island state
+  const [ringingTask, setRingingTask] = useState<TaskRecord | null>(null);
+  const firedAlarmKeysRef = useRef<Set<string>>(new Set());
+  const snoozedUntilMapRef = useRef<Map<string, number>>(new Map());
 
   // Quick-add input on Hoje view
   const [quickTitle, setQuickTitle] = useState("");
@@ -119,6 +135,67 @@ export function TaskyApp() {
     }
   }, [profile]);
 
+  const alarmSound = profile?.alarmSound ?? "chime";
+  const remindersEnabled = profile?.remindersEnabled ?? true;
+
+  // Cleanup looping alarm on unmount
+  useEffect(() => {
+    return () => {
+      stopActiveAlarm();
+    };
+  }, []);
+
+  // Real-time alarm scheduler (checks every 15s for open tasks with alarmEnabled)
+  useEffect(() => {
+    if (!user || !remindersEnabled) return;
+
+    const checkAlarms = () => {
+      const nowMs = Date.now();
+      for (const task of tasks) {
+        if (task.status === "done" || !task.alarmEnabled || !task.dueDate || !task.dueTime) {
+          continue;
+        }
+        const snoozedMs = snoozedUntilMapRef.current.get(task.id);
+        const triggerAt = snoozedMs ? new Date(snoozedMs) : getTaskTriggerDate(task);
+        if (!triggerAt) continue;
+
+        const triggerKey = `${task.id}:${triggerAt.getTime()}`;
+        if (firedAlarmKeysRef.current.has(triggerKey)) continue;
+
+        const diff = nowMs - triggerAt.getTime();
+        if (diff >= 0 && diff <= 120_000) {
+          firedAlarmKeysRef.current.add(triggerKey);
+          snoozedUntilMapRef.current.delete(task.id);
+          setRingingTask(task);
+          playAlarmSound(alarmSound, true);
+          void showTaskNotification(
+            `Alarme: ${task.title}`,
+            `Horário: ${task.dueTime} · ${CATEGORY_META[normalizeCategory(task.category)].label}`,
+          );
+          break;
+        }
+      }
+    };
+
+    checkAlarms();
+    const intervalId = window.setInterval(checkAlarms, 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [user, tasks, alarmSound, remindersEnabled]);
+
+  const nextAlarmTask = useMemo(() => {
+    const nowMs = Date.now();
+    let best: { task: TaskRecord; triggerAt: Date } | null = null;
+    for (const task of tasks) {
+      if (task.status === "done" || !task.alarmEnabled || !task.dueDate || !task.dueTime) continue;
+      const triggerAt = getTaskTriggerDate(task);
+      if (!triggerAt || triggerAt.getTime() <= nowMs) continue;
+      if (!best || triggerAt.getTime() < best.triggerAt.getTime()) {
+        best = { task, triggerAt };
+      }
+    }
+    return best;
+  }, [tasks]);
+
   const projectsById = useMemo(() => {
     const map = new Map<string, ProjectRecord>();
     for (const p of projects) {
@@ -143,13 +220,17 @@ export function TaskyApp() {
         return false;
       }
       if (priorityFilter !== "all" && task.priority !== priorityFilter) return false;
+      if (categoryFilter !== "all" && normalizeCategory(task.category) !== categoryFilter) {
+        return false;
+      }
       if (projectFilter !== "all") {
         if (projectFilter === "none" && task.projectId !== "") return false;
         if (projectFilter !== "none" && task.projectId !== projectFilter) return false;
       }
       if (q) {
         const project = task.projectId ? projectsById.get(task.projectId) : undefined;
-        const haystack = [task.title, task.notes, project?.name ?? "", ...task.tags]
+        const catLabel = CATEGORY_META[normalizeCategory(task.category)].label;
+        const haystack = [task.title, task.notes, project?.name ?? "", catLabel, ...task.tags]
           .join(" ")
           .toLowerCase();
         if (!haystack.includes(q)) return false;
@@ -176,7 +257,16 @@ export function TaskyApp() {
     });
 
     return list;
-  }, [tasks, searchQuery, statusFilter, priorityFilter, projectFilter, sortMode, projectsById]);
+  }, [
+    tasks,
+    searchQuery,
+    statusFilter,
+    priorityFilter,
+    categoryFilter,
+    projectFilter,
+    sortMode,
+    projectsById,
+  ]);
 
   const weekStrip = useMemo(() => {
     const start = addDaysToKey(todayKey, -1);
@@ -265,8 +355,11 @@ export function TaskyApp() {
         notes: "",
         status: "todo",
         priority: defaultPriority,
+        category: "pessoal",
         dueDate: focusDate,
         dueTime: "",
+        alarmEnabled: false,
+        alarmMinutesBefore: 0,
         projectId: "",
         tags: [],
         subtasks: [],
@@ -277,6 +370,30 @@ export function TaskyApp() {
       toast.error("Não foi possível adicionar a tarefa.");
     } finally {
       setQuickAdding(false);
+    }
+  };
+
+  const handleDismissAlarm = () => {
+    stopActiveAlarm();
+    setRingingTask(null);
+  };
+
+  const handleSnoozeAlarm = (task: TaskRecord) => {
+    stopActiveAlarm();
+    const snoozeTarget = Date.now() + 5 * 60 * 1000;
+    snoozedUntilMapRef.current.set(task.id, snoozeTarget);
+    setRingingTask(null);
+    toast.success("Alarme adiado por 5 minutos.");
+  };
+
+  const handleCompleteRinging = async (task: TaskRecord) => {
+    stopActiveAlarm();
+    setRingingTask(null);
+    try {
+      await updateTaskStatus(task.id, "done");
+      toast.success("Tarefa concluída!");
+    } catch {
+      toast.error("Erro ao concluir tarefa.");
     }
   };
 
@@ -367,6 +484,7 @@ export function TaskyApp() {
     { id: "all", label: "Todas", icon: Inbox, count: summary.pending },
     { id: "board", label: "Quadro", icon: Columns3 },
     { id: "calendar", label: "Calendário", icon: Calendar },
+    { id: "analytics", label: "Análises", icon: BarChart3 },
     { id: "projects", label: "Projetos", icon: FolderKanban, count: projects.length },
     { id: "settings", label: "Configurações", icon: Settings },
   ];
@@ -376,6 +494,7 @@ export function TaskyApp() {
     all: "Todas as tarefas",
     board: "Quadro Kanban",
     calendar: "Calendário",
+    analytics: "Análises e IA",
     projects: "Projetos",
     settings: "Configurações",
   };
@@ -387,8 +506,21 @@ export function TaskyApp() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {/* Floating Ringing Alarm Dynamic Island Priority Banner */}
+      {ringingTask && (
+        <div className="fixed left-1/2 top-3 z-50 w-[calc(100%-24px)] max-w-sm -translate-x-1/2">
+          <DynamicIsland
+            ringingTask={ringingTask}
+            nextAlarmTask={nextAlarmTask}
+            onDismissAlarm={handleDismissAlarm}
+            onSnoozeAlarm={handleSnoozeAlarm}
+            onCompleteRinging={(t) => void handleCompleteRinging(t)}
+          />
+        </div>
+      )}
+
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
+      <aside className="liquid-glass-bar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r lg:flex">
         <div className="flex h-14 items-center justify-between px-5">
           <button
             type="button"
@@ -528,15 +660,28 @@ export function TaskyApp() {
 
       {/* Main Layout Area */}
       <div className="flex min-h-screen flex-col lg:pl-64">
-        {/* Sticky Top Bar (compact 52px on mobile, 56px on desktop) */}
-        <header className="sticky top-0 z-20 flex h-[52px] items-center justify-between gap-4 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:h-14 lg:px-8">
+        {/* Sticky Top Bar (compact 52px on mobile, 56px on desktop) with integrated Dynamic Island */}
+        <header className="liquid-glass-bar sticky top-0 z-20 flex h-[52px] items-center justify-between gap-2 border-b px-4 lg:h-14 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <h1 className="truncate font-display text-base font-semibold text-foreground lg:text-lg">
               {activeProjectName ? `Projetos / ${activeProjectName}` : viewTitle[activeView]}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Integrated iOS 26 Dynamic Island (hidden here only when ringing overlay takes over) */}
+          {!ringingTask && (
+            <div className="hidden sm:flex sm:items-center sm:justify-center">
+              <DynamicIsland
+                ringingTask={null}
+                nextAlarmTask={nextAlarmTask}
+                onDismissAlarm={handleDismissAlarm}
+                onSnoozeAlarm={handleSnoozeAlarm}
+                onCompleteRinging={(t) => void handleCompleteRinging(t)}
+              />
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* Desktop Search */}
             <div className="relative hidden md:block">
               <Search
@@ -654,7 +799,20 @@ export function TaskyApp() {
               <div className="h-14 animate-pulse rounded-xl bg-muted/60" />
             </div>
           ) : activeView === "today" ? (
-            <div className="space-y-6">
+            <div className="animate-ios-view space-y-6">
+              {/* Mobile Dynamic Island compact slot (scrolls with content to keep fixed chrome <= 15%) */}
+              {!ringingTask && (
+                <div className="flex justify-center sm:hidden">
+                  <DynamicIsland
+                    ringingTask={null}
+                    nextAlarmTask={nextAlarmTask}
+                    onDismissAlarm={handleDismissAlarm}
+                    onSnoozeAlarm={handleSnoozeAlarm}
+                    onCompleteRinging={(t) => void handleCompleteRinging(t)}
+                  />
+                </div>
+              )}
+
               {/* Greeting & Summary Strip */}
               <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
@@ -672,25 +830,25 @@ export function TaskyApp() {
                 aria-label="Resumo das tarefas"
                 className="grid grid-cols-2 gap-3 sm:grid-cols-4"
               >
-                <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+                <div className="liquid-glass rounded-2xl px-4 py-3.5">
                   <p className="text-xs text-muted-foreground">Total</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-foreground tabular-nums">
                     {summary.total}
                   </p>
                 </div>
-                <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+                <div className="liquid-glass rounded-2xl px-4 py-3.5">
                   <p className="text-xs text-muted-foreground">Pendentes</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-primary tabular-nums">
                     {summary.pending}
                   </p>
                 </div>
-                <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+                <div className="liquid-glass rounded-2xl px-4 py-3.5">
                   <p className="text-xs text-muted-foreground">Concluídas</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                     {summary.done}
                   </p>
                 </div>
-                <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+                <div className="liquid-glass rounded-2xl px-4 py-3.5">
                   <p className="text-xs text-muted-foreground">Atrasadas</p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-red-600 dark:text-red-400 tabular-nums">
                     {summary.overdue}
@@ -883,10 +1041,10 @@ export function TaskyApp() {
               )}
             </div>
           ) : activeView === "all" ? (
-            <div className="space-y-5">
+            <div className="animate-ios-view space-y-5">
               {/* Filter Bar */}
-              <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
+              <div className="liquid-glass flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-1 rounded-xl bg-muted/80 p-1">
                   {(
                     [
                       { id: "all", label: "Todas" },
@@ -899,7 +1057,7 @@ export function TaskyApp() {
                       key={option.id}
                       type="button"
                       onClick={() => setStatusFilter(option.id)}
-                      className={`min-h-[36px] rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                      className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                         statusFilter === option.id
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -912,10 +1070,24 @@ export function TaskyApp() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <select
+                    aria-label="Filtrar por categoria"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
+                    className="min-h-[38px] rounded-xl border border-input bg-background/80 px-2.5 text-xs text-foreground"
+                  >
+                    <option value="all">Categoria: Todas</option>
+                    {CATEGORY_KEYS.map((key) => (
+                      <option key={key} value={key}>
+                        {CATEGORY_META[key].label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
                     aria-label="Filtrar por prioridade"
                     value={priorityFilter}
                     onChange={(e) => setPriorityFilter(e.target.value as PriorityFilter)}
-                    className="min-h-[38px] rounded-lg border border-input bg-background px-2.5 text-xs text-foreground"
+                    className="min-h-[38px] rounded-xl border border-input bg-background/80 px-2.5 text-xs text-foreground"
                   >
                     <option value="all">Prioridade: Todas</option>
                     <option value="high">Alta</option>
@@ -927,7 +1099,7 @@ export function TaskyApp() {
                     aria-label="Filtrar por projeto"
                     value={projectFilter}
                     onChange={(e) => setProjectFilter(e.target.value)}
-                    className="min-h-[38px] rounded-lg border border-input bg-background px-2.5 text-xs text-foreground"
+                    className="min-h-[38px] rounded-xl border border-input bg-background/80 px-2.5 text-xs text-foreground"
                   >
                     <option value="all">Projeto: Todos</option>
                     <option value="none">Sem projeto</option>
@@ -942,7 +1114,7 @@ export function TaskyApp() {
                     aria-label="Ordenar tarefas"
                     value={sortMode}
                     onChange={(e) => setSortMode(e.target.value as SortMode)}
-                    className="min-h-[38px] rounded-lg border border-input bg-background px-2.5 text-xs text-foreground"
+                    className="min-h-[38px] rounded-xl border border-input bg-background/80 px-2.5 text-xs text-foreground"
                   >
                     <option value="dueDate">Ordenar: Prazo</option>
                     <option value="priority">Ordenar: Prioridade</option>
@@ -953,7 +1125,7 @@ export function TaskyApp() {
                     <button
                       type="button"
                       onClick={() => void handleClearCompleted()}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive whitespace-nowrap"
+                      className="spring-press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive whitespace-nowrap"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Limpar concluídas
@@ -1007,6 +1179,8 @@ export function TaskyApp() {
               onDeleteTask={handleDeleteTask}
               onCreateOnDate={(dateKey) => openNewTask({ date: dateKey })}
             />
+          ) : activeView === "analytics" ? (
+            <AnalyticsView tasks={tasks} profile={profile} displayName={displayName} />
           ) : activeView === "projects" ? (
             <ProjectsView
               projects={projects}
@@ -1034,7 +1208,7 @@ export function TaskyApp() {
       {/* Mobile Fixed Bottom Thumb Navigation Bar (58px + safe area) */}
       <nav
         aria-label="Navegação inferior"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 backdrop-blur-md pb-safe lg:hidden"
+        className="liquid-glass-bar fixed bottom-0 left-0 right-0 z-30 border-t pb-safe lg:hidden"
       >
         <div className="grid h-[58px] grid-cols-5 items-center">
           <button
@@ -1088,7 +1262,10 @@ export function TaskyApp() {
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 ${
-              activeView === "calendar" || activeView === "projects" || activeView === "settings"
+              activeView === "calendar" ||
+              activeView === "analytics" ||
+              activeView === "projects" ||
+              activeView === "settings"
                 ? "text-primary"
                 : "text-muted-foreground"
             }`}
@@ -1102,7 +1279,7 @@ export function TaskyApp() {
       {/* Mobile "Mais" Drawer Sheet */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-[3px] lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
@@ -1110,9 +1287,9 @@ export function TaskyApp() {
           aria-modal="true"
           aria-label="Menu adicional"
         >
-          <div className="w-full rounded-t-3xl border-t border-border bg-card p-5 pb-safe">
+          <div className="liquid-glass animate-ios-sheet w-full rounded-t-3xl border-t p-5 pb-safe">
             <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-muted-foreground/30" />
-            <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
+            <div className="mb-4 flex items-center justify-between border-b border-border/80 pb-3">
               <div className="min-w-0">
                 <p className="truncate font-display text-sm font-semibold text-foreground">
                   {displayName}
@@ -1123,7 +1300,7 @@ export function TaskyApp() {
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Fechar menu"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -1131,6 +1308,7 @@ export function TaskyApp() {
 
             <div className="space-y-1">
               {[
+                { id: "analytics" as AppView, label: "Análises e IA", icon: BarChart3 },
                 { id: "calendar" as AppView, label: "Calendário", icon: Calendar },
                 { id: "projects" as AppView, label: "Projetos", icon: FolderKanban },
                 { id: "settings" as AppView, label: "Configurações", icon: Settings },
@@ -1182,6 +1360,7 @@ export function TaskyApp() {
         defaultDate={draftDefaultDate}
         defaultProjectId={draftDefaultProject}
         defaultStatus={draftDefaultStatus}
+        alarmSound={alarmSound}
         onSave={handleSaveTask}
         onDelete={handleDeleteTaskById}
       />

@@ -13,11 +13,15 @@ import {
   BLUEPRINT_LIMITS,
   createSafeId,
   getTodayKey,
+  normalizeAlarmOffset,
+  normalizeCategory,
   sanitizeSubtasks,
   sanitizeTags,
+  type AlarmSound,
   type DefaultLandingView,
   type ProjectColor,
   type SubtaskItem,
+  type TaskCategory,
   type TaskPriority,
   type TaskRecord,
   type TaskStatus,
@@ -60,6 +64,9 @@ export async function ensureUserProfile(
       theme: "system" as ThemePreference,
       defaultPriority: "medium" as TaskPriority,
       defaultView: "today" as DefaultLandingView,
+      whatsappPhone: "",
+      alarmSound: "chime" as AlarmSound,
+      remindersEnabled: true,
       demoSeeded: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -72,6 +79,9 @@ export async function ensureUserProfile(
       theme: "system",
       defaultPriority: "medium",
       defaultView: "today",
+      whatsappPhone: "",
+      alarmSound: "chime",
+      remindersEnabled: true,
       demoSeeded: false,
     };
   } catch (error) {
@@ -84,6 +94,9 @@ export async function updateUserPreferences(updates: {
   theme: ThemePreference;
   defaultPriority: TaskPriority;
   defaultView: DefaultLandingView;
+  whatsappPhone: string;
+  alarmSound: AlarmSound;
+  remindersEnabled: boolean;
 }) {
   const { db, user } = requireClientDb();
   const path = `users/${user.uid}`;
@@ -91,12 +104,19 @@ export async function updateUserPreferences(updates: {
   if (!cleanName) {
     throw new Error("Informe um nome de exibição válido.");
   }
+  const cleanPhone = updates.whatsappPhone.trim().slice(0, BLUEPRINT_LIMITS.WHATSAPP_MAX);
+  if (cleanPhone && !BLUEPRINT_LIMITS.PHONE_PATTERN.test(cleanPhone)) {
+    throw new Error("Número de WhatsApp inválido. Use apenas números, +, espaço ou hífen.");
+  }
   try {
     await updateDoc(doc(db, "users", user.uid), {
       displayName: cleanName,
       theme: updates.theme,
       defaultPriority: updates.defaultPriority,
       defaultView: updates.defaultView,
+      whatsappPhone: cleanPhone,
+      alarmSound: updates.alarmSound,
+      remindersEnabled: updates.remindersEnabled,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -180,8 +200,12 @@ export interface TaskInput {
   notes: string;
   status: TaskStatus;
   priority: TaskPriority;
+  category: TaskCategory;
   dueDate: string;
   dueTime: string;
+  alarmEnabled: boolean;
+  alarmMinutesBefore: number;
+  calendarEventId?: string;
   projectId: string;
   tags: string[];
   subtasks: SubtaskItem[];
@@ -206,8 +230,12 @@ export async function createTask(input: TaskInput): Promise<string> {
       notes: input.notes.trim().slice(0, BLUEPRINT_LIMITS.TASK_NOTES_MAX),
       status: input.status,
       priority: input.priority,
+      category: normalizeCategory(input.category),
       dueDate,
       dueTime,
+      alarmEnabled: Boolean(input.alarmEnabled && dueDate && dueTime),
+      alarmMinutesBefore: normalizeAlarmOffset(input.alarmMinutesBefore),
+      calendarEventId: (input.calendarEventId ?? "").slice(0, 128),
       projectId,
       tags: sanitizeTags(input.tags),
       subtasks: sanitizeSubtasks(input.subtasks),
@@ -237,8 +265,12 @@ export async function updateTask(taskId: string, input: TaskInput): Promise<void
       notes: input.notes.trim().slice(0, BLUEPRINT_LIMITS.TASK_NOTES_MAX),
       status: input.status,
       priority: input.priority,
+      category: normalizeCategory(input.category),
       dueDate,
       dueTime,
+      alarmEnabled: Boolean(input.alarmEnabled && dueDate && dueTime),
+      alarmMinutesBefore: normalizeAlarmOffset(input.alarmMinutesBefore),
+      calendarEventId: (input.calendarEventId ?? "").slice(0, 128),
       projectId,
       tags: sanitizeTags(input.tags),
       subtasks: sanitizeSubtasks(input.subtasks),
@@ -255,6 +287,22 @@ export async function updateTaskStatus(taskId: string, status: TaskStatus): Prom
   try {
     await updateDoc(doc(db, "tasks", taskId), {
       status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateTaskCalendarEventId(
+  taskId: string,
+  calendarEventId: string,
+): Promise<void> {
+  const { db } = requireClientDb();
+  const path = `tasks/${taskId}`;
+  try {
+    await updateDoc(doc(db, "tasks", taskId), {
+      calendarEventId: calendarEventId.slice(0, 128),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -323,7 +371,7 @@ export async function seedSampleWorkspace(): Promise<void> {
     projectBatch.set(doc(db, "projects", personalId), {
       ownerId: user.uid,
       name: "Pessoal",
-      description: "Rotina, compras e objetivos pessoais.",
+      description: "Rotina, saúde e objetivos pessoais.",
       color: "emerald",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -334,16 +382,18 @@ export async function seedSampleWorkspace(): Promise<void> {
     });
     await projectBatch.commit();
 
-    // Separate batch after projects exist so Firestore exists()/get() rules pass cleanly.
     const taskBatch = writeBatch(db);
-    const sampleTasks: Array<Omit<TaskInput, "subtasks"> & { subtasks: SubtaskItem[] }> = [
+    const sampleTasks: TaskInput[] = [
       {
         title: "Revisar proposta trimestral com a equipe",
         notes: "Validar cronograma de entregas e alinhar responsáveis antes da reunião.",
         status: "in_progress",
         priority: "high",
+        category: "trabalho",
         dueDate: today,
         dueTime: "15:00",
+        alarmEnabled: true,
+        alarmMinutesBefore: 15,
         projectId: workId,
         tags: ["estratégia", "reunião"],
         subtasks: [
@@ -356,43 +406,55 @@ export async function seedSampleWorkspace(): Promise<void> {
         notes: "Confirmar textos da página inicial e testes em tela mobile.",
         status: "todo",
         priority: "high",
+        category: "trabalho",
         dueDate: yesterday,
         dueTime: "18:00",
+        alarmEnabled: false,
+        alarmMinutesBefore: 0,
         projectId: workId,
         tags: ["lançamento"],
         subtasks: [],
       },
       {
-        title: "Responder e-mails pendentes de clientes",
-        notes: "",
+        title: "Treino de corrida e alongamento",
+        notes: "30 minutos ritmo leve + mobilidade.",
         status: "todo",
         priority: "medium",
+        category: "saude",
         dueDate: today,
-        dueTime: "11:30",
-        projectId: workId,
-        tags: ["suporte"],
-        subtasks: [],
-      },
-      {
-        title: "Comprar mantimentos para a semana",
-        notes: "Frutas, café em grãos, aveia e vegetais.",
-        status: "todo",
-        priority: "low",
-        dueDate: tomorrow,
-        dueTime: "",
+        dueTime: "18:30",
+        alarmEnabled: true,
+        alarmMinutesBefore: 10,
         projectId: personalId,
-        tags: ["casa"],
+        tags: ["rotina"],
         subtasks: [],
       },
       {
-        title: "Organizar leitura técnica do fim de semana",
-        notes: "Separar artigos sobre produtividade e design de interfaces.",
+        title: "Revisar orçamento mensal e faturas",
+        notes: "Conferir assinaturas e reserva da semana.",
+        status: "todo",
+        priority: "medium",
+        category: "financas",
+        dueDate: tomorrow,
+        dueTime: "10:00",
+        alarmEnabled: true,
+        alarmMinutesBefore: 30,
+        projectId: personalId,
+        tags: ["contas"],
+        subtasks: [],
+      },
+      {
+        title: "Estudar capítulo de design de sistemas",
+        notes: "Anotar pontos-chave sobre hierarquia e fluidez.",
         status: "todo",
         priority: "low",
+        category: "estudos",
         dueDate: inThreeDays,
         dueTime: "",
+        alarmEnabled: false,
+        alarmMinutesBefore: 0,
         projectId: personalId,
-        tags: ["estudo"],
+        tags: ["leitura"],
         subtasks: [],
       },
       {
@@ -400,10 +462,13 @@ export async function seedSampleWorkspace(): Promise<void> {
         notes: "Definir as 3 entregas mais importantes do dia.",
         status: "done",
         priority: "medium",
+        category: "pessoal",
         dueDate: today,
         dueTime: "08:30",
+        alarmEnabled: false,
+        alarmMinutesBefore: 0,
         projectId: personalId,
-        tags: ["rotina"],
+        tags: ["foco"],
         subtasks: [],
       },
     ];
@@ -416,8 +481,12 @@ export async function seedSampleWorkspace(): Promise<void> {
         notes: item.notes,
         status: item.status,
         priority: item.priority,
+        category: item.category,
         dueDate: item.dueDate,
         dueTime: item.dueTime,
+        alarmEnabled: item.alarmEnabled,
+        alarmMinutesBefore: item.alarmMinutesBefore,
+        calendarEventId: "",
         projectId: item.projectId,
         tags: item.tags,
         subtasks: item.subtasks,

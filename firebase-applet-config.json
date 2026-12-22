@@ -3,10 +3,10 @@
   "appId": "1:1013541799068:web:c0b2d96e4859c52e471959",
   "apiKey": "AIzaSyBgtY7QV1wGQdMKyCg5yi6uTIjUfp_4no4",
   "authDomain": "windy-woods-23zd3.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-melfytakymanager-938b54e7-7f49-4b0f-ac55-b06cc87abe6e",
   "storageBucket": "windy-woods-23zd3.firebasestorage.app",
   "messagingSenderId": "1013541799068",
   "measurementId": "",
   "oAuthClientId": "1013541799068-sfavi8ql9grpnrj0d65tjrpl70n5rfkm.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "recaptchaSiteKey": "",
+  "firestoreDatabaseId": "ai-studio-melfytakymanager-938b54e7-7f49-4b0f-ac55-b06cc87abe6e"
 }
