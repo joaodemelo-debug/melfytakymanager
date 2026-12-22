@@ -1,0 +1,268 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global hardened helper primitives
+    // ---------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && ownerId == request.auth.uid;
+    }
+
+    function isValidDateStr(value) {
+      return value is string && value.size() <= 10 && value.matches('^$|^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeStr(value) {
+      return value is string && value.size() <= 5 && value.matches('^$|^\\d{2}:\\d{2}$');
+    }
+
+    function isValidTagsList(tags) {
+      return tags is list &&
+        tags.size() <= 6 &&
+        (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 24));
+    }
+
+    function isValidSubtasksList(subtasks) {
+      return subtasks is list &&
+        subtasks.size() <= 12 &&
+        (subtasks.size() == 0 || (
+          subtasks[0] is map &&
+          subtasks[0].keys().hasAll(['id', 'title', 'done']) &&
+          subtasks[0].keys().hasOnly(['id', 'title', 'done']) &&
+          subtasks[0].id is string &&
+          subtasks[0].id.size() >= 1 &&
+          subtasks[0].id.size() <= 64 &&
+          subtasks[0].title is string &&
+          subtasks[0].title.size() >= 1 &&
+          subtasks[0].title.size() <= 120 &&
+          subtasks[0].done is bool
+        ));
+    }
+
+    function ownsProjectIfSet(projectId) {
+      return projectId == '' || (
+        isValidId(projectId) &&
+        exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Validation blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 80 &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 160 &&
+        data.email == request.auth.token.email &&
+        data.theme is string &&
+        data.theme in ['light', 'dark', 'system'] &&
+        data.defaultPriority is string &&
+        data.defaultPriority in ['low', 'medium', 'high'] &&
+        data.defaultView is string &&
+        data.defaultView in ['today', 'all', 'board', 'calendar'] &&
+        data.demoSeeded is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 60 &&
+        data.description is string &&
+        data.description.size() <= 240 &&
+        data.color is string &&
+        data.color in ['blue', 'emerald', 'amber', 'rose', 'violet', 'slate'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.notes is string &&
+        data.notes.size() <= 1200 &&
+        data.status is string &&
+        data.status in ['todo', 'in_progress', 'done'] &&
+        data.priority is string &&
+        data.priority in ['low', 'medium', 'high'] &&
+        isValidDateStr(data.dueDate) &&
+        isValidTimeStr(data.dueTime) &&
+        data.projectId is string &&
+        data.projectId.size() <= 128 &&
+        data.projectId.matches('^$|^[a-zA-Z0-9_\\-]+$') &&
+        isValidTagsList(data.tags) &&
+        isValidSubtasksList(data.subtasks) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /users/{userId} (Strict PII Isolation)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'ownerId', 'displayName', 'email', 'theme',
+          'defaultPriority', 'defaultView', 'demoSeeded',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'theme',
+          'defaultPriority', 'defaultView', 'demoSeeded',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        isOwner(existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Update display name and preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'theme', 'defaultPriority', 'defaultView', 'updatedAt'
+          ]) ||
+          // Action: Mark sample data seeded once (false -> true only)
+          (
+            existing().demoSeeded == false &&
+            incoming().demoSeeded == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['demoSeeded', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /projects/{projectId}
+    // ---------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        incoming().keys().hasAll(['ownerId', 'name', 'description', 'color', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'description', 'color', 'createdAt', 'updatedAt']) &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        isOwner(existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        // Action: Edit project metadata
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'color', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isOwner(existing().ownerId);
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /tasks/{taskId}
+    // ---------------------------------------------------------
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(taskId) &&
+        incoming().keys().hasAll([
+          'ownerId', 'title', 'notes', 'status', 'priority',
+          'dueDate', 'dueTime', 'projectId', 'tags', 'subtasks',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerId', 'title', 'notes', 'status', 'priority',
+          'dueDate', 'dueTime', 'projectId', 'tags', 'subtasks',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidTask(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsProjectIfSet(incoming().projectId);
+
+      allow update: if isVerifiedUser() &&
+        isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        isOwner(existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Quick status change (checkbox / Kanban drag / reopen)
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          // Action: Toggle/edit checklist subtasks
+          incoming().diff(existing()).affectedKeys().hasOnly(['subtasks', 'updatedAt']) ||
+          // Action: Edit task details without changing project
+          (
+            incoming().projectId == existing().projectId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'notes', 'status', 'priority', 'dueDate', 'dueTime', 'tags', 'subtasks', 'updatedAt'
+            ])
+          ) ||
+          // Action: Reassign project (with ownership verification on target project)
+          (
+            incoming().projectId != existing().projectId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'notes', 'status', 'priority', 'dueDate', 'dueTime', 'projectId', 'tags', 'subtasks', 'updatedAt'
+            ]) &&
+            ownsProjectIfSet(incoming().projectId)
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(taskId) && isOwner(existing().ownerId);
+    }
+  }
+}
