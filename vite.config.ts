@@ -22,8 +22,8 @@ export default defineConfig({
           short_name: "Tasky",
           description:
             "Gestão de tarefas estilo iOS 26 com sincronização em tempo real, IA, Google Calendar, alarmes e relatórios semanais no WhatsApp.",
-          theme_color: "#2563EB",
-          background_color: "#0D1117",
+          theme_color: "#22c55e",
+          background_color: "#050c07",
           display: "standalone",
           start_url: "/",
           scope: "/",

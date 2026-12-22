@@ -58,9 +58,9 @@ interface AIPriorityResult {
 }
 
 const PRIORITY_COLORS = {
-  high: "#DC2626",
-  medium: "#D97706",
-  low: "#16A34A",
+  high: "#fb7185",
+  medium: "#fbbf24",
+  low: "#4ade80",
 };
 
 export function AnalyticsView({ tasks, profile, displayName }: AnalyticsViewProps) {
@@ -309,21 +309,23 @@ export function AnalyticsView({ tasks, profile, displayName }: AnalyticsViewProp
               <AreaChart data={metrics.weeklyTrend} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gradTotal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#60a5fa" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="#60a5fa" stopOpacity={0.0} />
                   </linearGradient>
                   <linearGradient id="gradDone" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#16A34A" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="#16A34A" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#4ade80" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="#4ade80" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
+                <CartesianGrid strokeDasharray="3 3" opacity={0.14} />
                 <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="currentColor" opacity={0.6} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} stroke="currentColor" opacity={0.6} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: "14px",
-                    border: "1px solid rgba(148,163,184,0.25)",
+                    backgroundColor: "var(--popover)",
+                    border: "1px solid var(--border)",
+                    color: "var(--foreground)",
                     fontSize: "12px",
                   }}
                 />
@@ -331,7 +333,7 @@ export function AnalyticsView({ tasks, profile, displayName }: AnalyticsViewProp
                   type="monotone"
                   dataKey="total"
                   name="Total"
-                  stroke="#2563EB"
+                  stroke="#60a5fa"
                   strokeWidth={2}
                   fill="url(#gradTotal)"
                 />
@@ -339,8 +341,8 @@ export function AnalyticsView({ tasks, profile, displayName }: AnalyticsViewProp
                   type="monotone"
                   dataKey="concluidas"
                   name="Concluídas"
-                  stroke="#16A34A"
-                  strokeWidth={2}
+                  stroke="#4ade80"
+                  strokeWidth={2.5}
                   fill="url(#gradDone)"
                 />
               </AreaChart>
@@ -436,11 +438,14 @@ export function AnalyticsView({ tasks, profile, displayName }: AnalyticsViewProp
                   <Tooltip
                     contentStyle={{
                       borderRadius: "12px",
+                      backgroundColor: "var(--popover)",
+                      border: "1px solid var(--border)",
+                      color: "var(--foreground)",
                       fontSize: "12px",
                     }}
                   />
-                  <Bar dataKey="count" name="Total" radius={[8, 8, 0, 0]} fill="#2563EB" opacity={0.4} />
-                  <Bar dataKey="done" name="Concluídas" radius={[8, 8, 0, 0]} fill="#16A34A" />
+                  <Bar dataKey="count" name="Total" radius={[8, 8, 0, 0]} fill="#22c55e" opacity={0.35} />
+                  <Bar dataKey="done" name="Concluídas" radius={[8, 8, 0, 0]} fill="#4ade80" />
                 </BarChart>
               </ResponsiveContainer>
             </div>

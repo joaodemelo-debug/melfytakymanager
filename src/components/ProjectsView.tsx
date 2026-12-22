@@ -25,7 +25,7 @@ export function ProjectsView({
         <button
           type="button"
           onClick={onCreateProject}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 whitespace-nowrap shrink-0"
+          className="melfy-sheet-cta inline-flex min-h-[42px] items-center gap-2 px-4 text-sm whitespace-nowrap shrink-0"
         >
           <FolderPlus className="h-4 w-4" aria-hidden="true" />
           Novo projeto
@@ -43,7 +43,7 @@ export function ProjectsView({
           <button
             type="button"
             onClick={onCreateProject}
-            className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="melfy-sheet-cta mt-5 inline-flex min-h-[44px] items-center gap-2 px-5 text-sm"
           >
             <FolderPlus className="h-4 w-4" aria-hidden="true" />
             Criar primeiro projeto

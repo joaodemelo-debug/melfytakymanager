@@ -86,7 +86,8 @@ service cloud.firestore {
         data.email is string &&
         data.email.size() >= 3 &&
         data.email.size() <= 160 &&
-        data.email == request.auth.token.email &&
+        request.auth.token.email is string &&
+        data.email.lower() == request.auth.token.email.lower() &&
         data.theme is string &&
         data.theme in ['light', 'dark', 'system'] &&
         data.defaultPriority is string &&

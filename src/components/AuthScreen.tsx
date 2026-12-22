@@ -12,18 +12,22 @@ export function AuthScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Compact Top Bar matching 3-zone contract */}
+    <div className="melfy-shell text-foreground">
+      {/* Compact Floating Melfy Header */}
       <header className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-5 sm:px-8">
-        <span className="font-display text-lg font-bold tracking-tight text-foreground whitespace-nowrap shrink-0">
+        <span className="melfy-top-logo inline-flex items-center gap-2 font-display text-lg font-extrabold tracking-tight text-foreground whitespace-nowrap shrink-0">
+          <span
+            className="h-2.5 w-2.5 rounded-full bg-primary shadow-[0_0_12px_rgba(34,197,94,0.85)]"
+            aria-hidden="true"
+          />
           Tasky Manager
         </span>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="melfy-top-pill shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={resolvedTheme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-accent"
+            className="melfy-top-pill-btn min-h-[38px] min-w-[38px]"
           >
             {resolvedTheme === "dark" ? (
               <Sun className="h-4 w-4" aria-hidden="true" />
@@ -51,7 +55,7 @@ export function AuthScreen() {
               type="button"
               onClick={() => void signInWithGoogle()}
               disabled={signingIn}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="melfy-sheet-cta inline-flex min-h-[48px] w-full items-center justify-center gap-3 px-6 py-3 text-sm disabled:cursor-not-allowed sm:w-auto"
             >
               {signingIn ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

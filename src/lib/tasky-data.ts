@@ -1,7 +1,7 @@
 import {
   deleteDoc,
   doc,
-  getDoc,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -40,53 +40,73 @@ function requireClientDb() {
   };
 }
 
+const pendingProfileEnsures = new Map<string, Promise<UserProfile | null>>();
+
 export async function ensureUserProfile(
   uid: string,
   email: string,
   fallbackDisplayName: string,
 ): Promise<UserProfile | null> {
-  const client = getFirebaseClient();
-  if (!client) return null;
-  const path = `users/${uid}`;
-  const ref = doc(client.db, "users", uid);
-  try {
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      return snap.data() as UserProfile;
-    }
-    const cleanName =
-      fallbackDisplayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || "Usuário";
-    const cleanEmail = email.trim().slice(0, BLUEPRINT_LIMITS.EMAIL_MAX);
-    const payload = {
-      ownerId: uid,
-      displayName: cleanName,
-      email: cleanEmail,
-      theme: "system" as ThemePreference,
-      defaultPriority: "medium" as TaskPriority,
-      defaultView: "today" as DefaultLandingView,
-      whatsappPhone: "",
-      alarmSound: "chime" as AlarmSound,
-      remindersEnabled: true,
-      demoSeeded: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    await setDoc(ref, payload);
-    return {
-      ownerId: uid,
-      displayName: cleanName,
-      email: cleanEmail,
-      theme: "system",
-      defaultPriority: "medium",
-      defaultView: "today",
-      whatsappPhone: "",
-      alarmSound: "chime",
-      remindersEnabled: true,
-      demoSeeded: false,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+  const existingPromise = pendingProfileEnsures.get(uid);
+  if (existingPromise) {
+    return existingPromise;
   }
+
+  const task = (async (): Promise<UserProfile | null> => {
+    const client = getFirebaseClient();
+    if (!client) return null;
+    const path = `users/${uid}`;
+    const ref = doc(client.db, "users", uid);
+    try {
+      const cleanName =
+        fallbackDisplayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX) || "Usuário";
+      const cleanEmail = (email || client.auth.currentUser?.email || "")
+        .trim()
+        .slice(0, BLUEPRINT_LIMITS.EMAIL_MAX);
+
+      const profile = await runTransaction(client.db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists()) {
+          return snap.data() as UserProfile;
+        }
+        const payload = {
+          ownerId: uid,
+          displayName: cleanName,
+          email: cleanEmail,
+          theme: "system" as ThemePreference,
+          defaultPriority: "medium" as TaskPriority,
+          defaultView: "today" as DefaultLandingView,
+          whatsappPhone: "",
+          alarmSound: "chime" as AlarmSound,
+          remindersEnabled: true,
+          demoSeeded: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        tx.set(ref, payload);
+        return {
+          ownerId: uid,
+          displayName: cleanName,
+          email: cleanEmail,
+          theme: "system" as ThemePreference,
+          defaultPriority: "medium" as TaskPriority,
+          defaultView: "today" as DefaultLandingView,
+          whatsappPhone: "",
+          alarmSound: "chime" as AlarmSound,
+          remindersEnabled: true,
+          demoSeeded: false,
+        };
+      });
+      return profile;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    } finally {
+      pendingProfileEnsures.delete(uid);
+    }
+  })();
+
+  pendingProfileEnsures.set(uid, task);
+  return task;
 }
 
 export async function updateUserPreferences(updates: {

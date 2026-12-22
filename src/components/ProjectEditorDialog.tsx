@@ -98,7 +98,7 @@ export function ProjectEditorDialog({
       aria-modal="true"
       aria-label={editingProject ? "Editar projeto" : "Novo projeto"}
     >
-      <div className="w-full overflow-hidden rounded-t-3xl border border-border bg-card text-card-foreground shadow-xl md:max-w-md md:rounded-2xl">
+      <div className="melfy-sheet-surface animate-ios-sheet w-full overflow-hidden rounded-t-3xl md:max-w-md md:rounded-3xl">
         <div className="flex justify-center pt-3 md:hidden" aria-hidden="true">
           <div className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
         </div>
@@ -225,7 +225,7 @@ export function ProjectEditorDialog({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+                className="melfy-sheet-cta inline-flex min-h-[44px] items-center gap-2 px-5 text-sm"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 Salvar

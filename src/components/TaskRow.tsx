@@ -138,7 +138,7 @@ export function TaskRow({ task, project, onToggleDone, onEdit, onDelete }: TaskR
             <>
               <span aria-hidden="true">·</span>
               <span
-                className="inline-flex items-center gap-1 font-medium text-sky-700 tabular-nums dark:text-sky-400"
+                className="inline-flex items-center gap-1 font-medium text-emerald-700 tabular-nums dark:text-emerald-300"
                 title={alarmOffset > 0 ? `Alarme ${alarmOffset} min antes` : "Alarme no horário"}
               >
                 <AlarmClock className="h-3 w-3 shrink-0" aria-hidden="true" />

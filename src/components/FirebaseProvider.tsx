@@ -55,15 +55,20 @@ interface FirebaseContextValue {
 const FirebaseContext = createContext<FirebaseContextValue | null>(null);
 
 function applyThemeClass(theme: ThemePreference): "light" | "dark" {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return "dark";
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const resolved: "light" | "dark" =
     theme === "system" ? (prefersDark ? "dark" : "light") : theme;
   const root = document.documentElement;
+  root.setAttribute("data-theme", resolved);
   if (resolved === "dark") {
     root.classList.add("dark");
   } else {
     root.classList.remove("dark");
+  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", resolved === "dark" ? "#050c07" : "#f3f5ee");
   }
   return resolved;
 }
@@ -82,17 +87,17 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const [theme, setTheme] = useState<ThemePreference>(() => {
-    if (typeof window === "undefined") return "system";
+    if (typeof window === "undefined") return "dark";
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === "light" || saved === "dark" || saved === "system") return saved;
     } catch {
       // Ignore storage failures
     }
-    return "system";
+    return "dark";
   });
 
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
 
   const setThemeLocal = useCallback((next: ThemePreference) => {
     setTheme(next);

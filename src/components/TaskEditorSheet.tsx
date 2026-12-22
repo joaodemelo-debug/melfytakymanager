@@ -348,7 +348,7 @@ export function TaskEditorSheet({
       aria-modal="true"
       aria-label={editingTask ? "Editar tarefa" : "Nova tarefa"}
     >
-      <div className="liquid-glass animate-ios-sheet flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl text-card-foreground shadow-2xl md:max-h-[88vh] md:max-w-xl md:rounded-3xl">
+      <div className="melfy-sheet-surface animate-ios-sheet flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl md:max-h-[88vh] md:max-w-xl md:rounded-3xl">
         {/* Mobile grab handle */}
         <div className="flex justify-center pt-3 md:hidden" aria-hidden="true">
           <div className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
@@ -807,7 +807,7 @@ export function TaskEditorSheet({
               type="submit"
               form="task-editor-form"
               disabled={saving}
-              className="spring-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60 whitespace-nowrap"
+              className="melfy-sheet-cta inline-flex min-h-[44px] items-center justify-center gap-2 px-5 text-sm whitespace-nowrap"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {editingTask ? "Salvar" : "Criar tarefa"}

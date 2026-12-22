@@ -118,24 +118,24 @@ export function DynamicIsland({
           </>
         ) : focusRunning ? (
           <>
-            <Timer className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+            <Timer className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
             <span className="font-mono tabular-nums whitespace-nowrap">
               {mins}:{secs}
             </span>
           </>
         ) : nextAlarmTask ? (
           <>
-            <AlarmClock className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <AlarmClock className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
             <span className="max-w-[110px] truncate sm:max-w-[160px]">
               {nextAlarmTask.task.title}
             </span>
-            <span className="font-mono text-[11px] text-white/70 tabular-nums whitespace-nowrap">
+            <span className="font-mono text-[11px] text-emerald-200/80 tabular-nums whitespace-nowrap">
               {nextAlarmTask.task.dueTime}
             </span>
           </>
         ) : (
           <>
-            <Timer className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <Timer className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
             <span className="whitespace-nowrap">Foco 25m</span>
           </>
         )}
@@ -143,7 +143,7 @@ export function DynamicIsland({
 
       {/* Expandable Island Panel */}
       {expanded && (
-        <div className="liquid-island animate-ios-sheet absolute left-1/2 top-11 z-40 w-[290px] -translate-x-1/2 rounded-3xl p-4 sm:w-[320px]">
+        <div className="liquid-island animate-ios-sheet absolute left-1/2 top-11 z-40 w-[290px] -translate-x-1/2 rounded-3xl p-4 sm:left-auto sm:right-0 sm:w-[320px] sm:translate-x-0 xl:left-1/2 xl:right-auto xl:-translate-x-1/2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-white/80">Modo Foco (Pomodoro)</span>
             <button
@@ -165,7 +165,7 @@ export function DynamicIsland({
                 type="button"
                 onClick={() => setFocusRunning((prev) => !prev)}
                 aria-label={focusRunning ? "Pausar foco" : "Iniciar foco"}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500 text-white hover:bg-blue-400"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-[#04220f] hover:bg-emerald-400"
               >
                 {focusRunning ? (
                   <Pause className="h-4 w-4" aria-hidden="true" />
@@ -193,7 +193,7 @@ export function DynamicIsland({
               <p className="mt-0.5 truncate text-xs font-medium text-white">
                 {nextAlarmTask.task.title}
               </p>
-              <p className="font-mono text-[11px] text-sky-300 tabular-nums">
+              <p className="font-mono text-[11px] text-emerald-300 tabular-nums">
                 {nextAlarmTask.task.dueDate} às {nextAlarmTask.task.dueTime}
               </p>
             </div>
