@@ -79,17 +79,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "Tasky Manager — Gestão Inteligente" },
+      { title: "Tasky Manager — Tarefas Financeiras com IA" },
       {
         name: "description",
         content:
-          "Gestão de tarefas inspirada no iOS 26 com modo escuro, categorias, prioridades, painel analítico com IA, Google Calendar, alarmes e relatórios semanais pelo WhatsApp.",
+          "Workspace enxuto inspirado no Notion para organizar tarefas financeiras com Lista, Kanban, Calendário, editor de blocos '/' e IA sob demanda.",
       },
-      { property: "og:title", content: "Tasky Manager — Gestão Inteligente" },
+      { property: "og:title", content: "Tasky Manager — Tarefas Financeiras com IA" },
       {
         property: "og:description",
         content:
-          "Gestão de tarefas inspirada no iOS 26 com IA, Google Calendar, alarmes e relatórios semanais no WhatsApp.",
+          "Organize contas, cartões e metas com Lista, Kanban, Calendário, checklist e IA estruturada com preview.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
